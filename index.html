@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice & BAST</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9e9e9;font-family:Arial,Helvetica,sans-serif;color:#000}
+#bar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #ccc;padding:8px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+#bar button{font:inherit;padding:6px 12px;border:1px solid #888;background:#fff;cursor:pointer;border-radius:3px}
+#bar button.on{background:#000;color:#fff;border-color:#000}
+#bar .sp{flex:1}
+#bar small{color:#666}
+#paper{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:18mm;font-size:12px;line-height:1.5;outline:none}
+#paper [contenteditable],#paper{caret-color:#000}
+#paper td:hover,#paper .ag:hover,#paper .ed:hover{background:#fffbe0}
+#paper table{width:100%;border-collapse:collapse}
+#paper .hd{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid #000;padding-bottom:10px;margin-bottom:14px}
+#paper .ttl{font-size:20px;font-weight:bold;text-align:right}
+#paper .r{text-align:right}
+#paper .items th{text-align:left;border-bottom:1px solid #000;border-top:1px solid #000;padding:5px 6px}
+#paper .items td{padding:5px 6px;border-bottom:1px solid #ccc;vertical-align:top}
+#paper .items th.r{text-align:right}
+#paper .tot{width:55%;margin-left:auto;margin-top:8px}
+#paper .tot td{padding:2px 6px}
+#paper .tot .g td{border-top:1px solid #000;font-weight:bold;padding-top:5px}
+#paper .info td{padding:1px 6px 1px 0;vertical-align:top}
+#paper .sig{display:flex;justify-content:space-between;margin-top:30px;text-align:center}
+#paper .sig>div{width:45%}
+#paper .gap{height:80px}
+#paper h4{margin:14px 0 4px;font-size:12px}
+#paper ol{margin:4px 0;padding-left:20px}
+.np button{border:1px solid #bbb;background:#fff;cursor:pointer;font-size:12px;padding:1px 6px;border-radius:3px}
+@page{size:A4;margin:0}
+@media print{
+ body{background:#fff}
+ #bar,.np{display:none!important}
+ #paper{margin:0;box-shadow:none;width:210mm}
+ #paper td:hover,#paper .ag:hover,#paper .ed:hover{background:none}
+}
+</style>
+</head>
+<body>
+<div id="bar">
+  <button data-t="inv">Invoice</button>
+  <button data-t="bast">BAST</button>
+  <button data-a="nomor">Nomor baru</button>
+  <button data-a="reset">Reset template</button>
+  <small>Klik teks mana pun di kertas untuk mengedit.</small>
+  <span class="sp"></span>
+  <button data-a="print" style="background:#000;color:#fff;border-color:#000">Cetak / PDF</button>
+</div>
+<div id="paper" contenteditable="true" spellcheck="false"></div>
+
+<script>
+const P=document.getElementById('paper');
+let tab='inv';
+const now=new Date();
+const tgl=d=>d.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
+const due=new Date(now.getTime()+14*864e5);
+const NE=' contenteditable="false"';
+
+const AG=`<b>[Nama Agency]</b><br>See Beyond Data.<br>[Alamat agency]<br>[email@agency.com] · [No. WhatsApp]<br>NPWP: [opsional]`;
+const BANK=`<b>Informasi pembayaran</b><br>[Nama Bank] · [No. Rekening]<br>a.n. [Nama Pemilik Rekening]<br>Mohon cantumkan nomor invoice pada berita transfer dan kirim bukti transfer ke [email@agency.com].`;
+
+const T={
+inv:()=>`
+<div class="hd"><div class="ag" data-share="ag">${AG}</div>
+<div><div class="ttl">INVOICE</div><div class="r">No: <span class="no">${nextNo('INV',false)}</span></div></div></div>
+<table class="info"><tr>
+<td style="width:50%"><b>Ditagihkan kepada:</b><br>[Nama usaha klien]<br>u.p. [Nama PIC]<br>[Alamat / kontak klien]</td>
+<td>Tanggal terbit: ${tgl(now)}<br>Jatuh tempo: ${tgl(due)}<br>Ref. penawaran/SoW: [nomor]<br>Termin: [DP 50% / Pelunasan / Pembayaran Penuh]</td></tr></table>
+<p><b>Proyek:</b> [Nama proyek]</p>
+<table class="items"><thead><tr><th>Deskripsi layanan</th><th class="r" style="width:50px">Qty</th><th class="r" style="width:110px">Harga satuan</th><th class="r" style="width:110px">Jumlah</th><th class="np" style="width:28px"></th></tr></thead>
+<tbody>${row()}</tbody></table>
+<div class="np" contenteditable="false" style="margin-top:6px"><button data-a="addrow">+ Tambah baris</button></div>
+<table class="tot">
+<tr><td>Subtotal</td><td class="r"${NE}>Rp <span id="sub">0</span></td></tr>
+<tr><td>Diskon (Rp)</td><td class="r"><span id="disc">0</span></td></tr>
+<tr><td>PPN (<span id="ppn">0</span>%)</td><td class="r"${NE}>Rp <span id="tax">0</span></td></tr>
+<tr><td>Dikurangi pembayaran sebelumnya</td><td class="r"><span id="paid">0</span></td></tr>
+<tr class="g"><td>TOTAL TAGIHAN</td><td class="r"${NE}>Rp <span id="total">0</span></td></tr></table>
+<p class="r" contenteditable="false"><i id="tb"></i></p>
+<p class="ed" data-share="bank" style="border:1px solid #999;padding:8px">${BANK}</p>
+<p><b>Catatan:</b> [catatan tambahan, boleh dihapus]</p>
+<div class="sig"><div></div><div>Hormat kami,<div class="gap"></div><b>[Nama Penandatangan]</b><br>[Jabatan], [Nama Agency]</div></div>`,
+bast:()=>`
+<div class="hd"><div class="ag" data-share="ag">${AG}</div>
+<div><div class="ttl">BERITA ACARA SERAH TERIMA</div><div class="r">No: <span class="no">${nextNo('BAST',false)}</span></div></div></div>
+<p>Jenis: [Proyek Berbayar / Free Pilot Project]</p>
+<p>Pada hari ini, tanggal ${tgl(now)}, di [Kota], yang bertanda tangan di bawah ini:</p>
+<table class="info"><tr>
+<td style="width:50%"><b>PIHAK PERTAMA</b><br>[Nama]<br>[Jabatan]<br>[Nama Agency]</td>
+<td><b>PIHAK KEDUA</b><br>[Nama]<br>[Jabatan]<br>[Nama usaha klien]</td></tr></table>
+<p><b>Referensi:</b> [Nama proyek] · [Nomor SoW/penawaran, atau "Free Pilot Project"]</p>
+<p>PIHAK PERTAMA menyerahkan hasil pekerjaan berikut kepada PIHAK KEDUA:</p>
+<table class="items"><thead><tr><th style="width:36px">No</th><th>Deliverable</th><th style="width:140px">Status</th><th class="np" style="width:28px"></th></tr></thead>
+<tbody>${brow(1)}</tbody></table>
+<div class="np" contenteditable="false" style="margin-top:6px"><button data-a="addrow">+ Tambah baris</button></div>
+<h4>Pernyataan dan ketentuan</h4>
+<ol>
+<li>Hasil pekerjaan telah diserahkan dan diperiksa oleh PIHAK KEDUA sesuai ruang lingkup yang disepakati.</li>
+<li>Permintaan revisi atau pekerjaan lanjutan di luar ruang lingkup dihitung sebagai pekerjaan terpisah.</li>
+<li>Data mentah milik PIHAK KEDUA akan dihapus dari sistem PIHAK PERTAMA dalam [30] hari setelah tanggal serah terima, sesuai kebijakan kerahasiaan.</li>
+<li>Seluruh keputusan operasional dan bisnis yang diambil berdasarkan hasil analisis menjadi tanggung jawab PIHAK KEDUA.</li>
+</ol>
+<p>Demikian berita acara ini dibuat dalam rangkap dua dan ditandatangani oleh kedua belah pihak.</p>
+<div class="sig"><div><b>PIHAK PERTAMA</b><div class="gap"></div><b>[Nama]</b><br>[Jabatan]<br>(tanda tangan &amp; cap)</div>
+<div><b>PIHAK KEDUA</b><div class="gap"></div><b>[Nama]</b><br>[Jabatan]</div></div>`
+};
+function row(){return `<tr class="it"><td>[Nama layanan / paket]</td><td class="r q">1</td><td class="r p">0</td><td class="r j"${NE}>0</td><td class="np"${NE}><button data-a="delrow">×</button></td></tr>`}
+function brow(n){return `<tr class="it"><td class="n"${NE}>${n}</td><td>[Output / deliverable]</td><td>Diserahkan</td><td class="np"${NE}><button data-a="delrow">×</button></td></tr>`}
+
+/* storage */
+const store={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}}};
+function nextNo(kind,bump){
+ const y=now.getFullYear(),m=String(now.getMonth()+1).padStart(2,'0'),key='cnt:'+kind+y+m;
+ let c=+(store.get(key)||0)+1;
+ if(bump)store.set(key,c);
+ return `${kind}/AG/${y}/${m}/${String(c).padStart(3,'0')}`;
+}
+function applyShared(){
+ ['ag','bank'].forEach(k=>{
+  const v=store.get('share:'+k);
+  if(v)P.querySelectorAll('[data-share="'+k+'"]').forEach(el=>el.innerHTML=v);
+ });
+}
+function save(){store.set('doc:'+tab,P.innerHTML)}
+function load(){
+ P.innerHTML=store.get('doc:'+tab)||T[tab]();
+ applyShared();calc();
+ document.querySelectorAll('#bar [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+}
+
+/* calculation */
+const num=s=>parseInt(String(s).replace(/\D/g,''))||0;
+const fmt=n=>Math.round(n).toLocaleString('id-ID');
+const sat=['','satu','dua','tiga','empat','lima','enam','tujuh','delapan','sembilan','sepuluh','sebelas'];
+function tb(n){
+ if(n<12)return sat[n];
+ if(n<20)return tb(n-10)+' belas';
+ if(n<100)return tb(Math.floor(n/10))+' puluh'+(n%10?' '+tb(n%10):'');
+ if(n<200)return 'seratus'+(n%100?' '+tb(n%100):'');
+ if(n<1e3)return tb(Math.floor(n/100))+' ratus'+(n%100?' '+tb(n%100):'');
+ if(n<2e3)return 'seribu'+(n%1e3?' '+tb(n%1e3):'');
+ if(n<1e6)return tb(Math.floor(n/1e3))+' ribu'+(n%1e3?' '+tb(n%1e3):'');
+ if(n<1e9)return tb(Math.floor(n/1e6))+' juta'+(n%1e6?' '+tb(n%1e6):'');
+ if(n<1e12)return tb(Math.floor(n/1e9))+' miliar'+(n%1e9?' '+tb(n%1e9):'');
+ return tb(Math.floor(n/1e12))+' triliun'+(n%1e12?' '+tb(n%1e12):'');
+}
+function calc(){
+ if(tab!=='inv')return;
+ const q=s=>P.querySelector(s);
+ let sub=0;
+ P.querySelectorAll('tr.it').forEach(r=>{
+  const j=(parseFloat(r.querySelector('.q').textContent.replace(',','.'))||0)*num(r.querySelector('.p').textContent);
+  r.querySelector('.j').textContent=fmt(j);sub+=j;
+ });
+ const disc=num(q('#disc').textContent),ppn=parseFloat(q('#ppn').textContent.replace(',','.'))||0,paid=num(q('#paid').textContent);
+ const base=Math.max(sub-disc,0),tax=base*ppn/100,total=Math.max(base+tax-paid,0);
+ q('#sub').textContent=fmt(sub);q('#tax').textContent=fmt(tax);q('#total').textContent=fmt(total);
+ const w=Math.round(total);
+ q('#tb').textContent='Terbilang: '+(w?tb(w).replace(/^./,c=>c.toUpperCase()):'Nol')+' rupiah';
+}
+function renumber(){P.querySelectorAll('tr.it .n').forEach((c,i)=>c.textContent=i+1)}
+
+/* events */
+P.addEventListener('input',e=>{
+ const s=e.target.closest&&e.target.closest('[data-share]');
+ const sh=window.getSelection().anchorNode;
+ const el=(sh&&(sh.nodeType===1?sh:sh.parentElement))?.closest('[data-share]');
+ if(el){store.set('share:'+el.dataset.share,el.innerHTML);}
+ calc();save();
+});
+P.addEventListener('focusout',e=>{
+ const t=e.target;
+ if(tab==='inv'&&t.closest&&t.closest('.p,#disc,#paid')){/* format on leave handled below */}
+ const sel=document.activeElement;
+ P.querySelectorAll('.p,#disc,#paid').forEach(c=>{if(c!==sel&&!c.contains(sel)){const v=num(c.textContent);const f=fmt(v);if(c.textContent!==f)c.textContent=f}});
+ calc();save();
+});
+P.addEventListener('paste',e=>{
+ e.preventDefault();
+ document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'));
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.t){save();tab=b.dataset.t;load();return}
+ const a=b.dataset.a;
+ if(a==='addrow'){
+  const tbd=P.querySelector('tbody');
+  tbd.insertAdjacentHTML('beforeend',tab==='inv'?row():brow(0));
+  renumber();calc();save();
+ }
+ if(a==='delrow'){
+  const rows=P.querySelectorAll('tr.it');
+  if(rows.length>1){b.closest('tr').remove();renumber();calc();save()}
+ }
+ if(a==='nomor'){
+  const el=P.querySelector('.no');
+  el.textContent=nextNo(tab==='inv'?'INV':'BAST',false);
+ }
+ if(a==='reset'){
+  if(confirm('Kembalikan dokumen ini ke template awal? Isi saat ini akan hilang.')){
+   store.set('doc:'+tab,'');P.innerHTML=T[tab]();applyShared();calc();
+  }
+ }
+ if(a==='print'){
+  const kind=tab==='inv'?'INV':'BAST',el=P.querySelector('.no'),no=el.textContent.trim();
+  /* naikkan counter jika nomor yang dipakai = nomor otomatis berikutnya */
+  if(no===nextNo(kind,false))nextNo(kind,true);
+  save();
+  const old=document.title;
+  document.title=no.replace(/[\/\\]/g,'-');
+  window.print();
+  document.title=old;
+ }
+});
+load();
+</script>
+</body>
+</html>
